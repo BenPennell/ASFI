@@ -11,16 +11,15 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from matplotlib.ticker import MultipleLocator, FuncFormatter
 
-N = 100
+N = 1000
 pts = np.linspace(0, 2 * np.pi, N, endpoint=False)
-P = 1.0  # Orbital period; use days or years if desired
 
 # ----------------------------
 # Orbit engine
 # ----------------------------
-def orbit_points(f, a=1.0, e=0.4, inc=45.0, omega=60.0, Omega=30.0, Tp=0, n=N):
+def orbit_points(f, a=1.0, e=0.4, inc=45.0, omega=60.0, Omega=30.0, Tp=0):
     if f is None:
-        f = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        f = pts.copy()
     f = (np.asarray(f, dtype=float) + np.radians(Tp)) % (2 * np.pi)
     r = a * (1 - e**2) / (1 + e * np.cos(f))
     i = np.radians(inc)
@@ -39,14 +38,14 @@ def true_to_mean_anomaly(f, e):
     E = np.arctan2(np.sqrt(1 - e**2) * np.sin(f), e + np.cos(f)) % (2 * np.pi)
     return E - e * np.sin(E)
 
-def true_anomaly_to_time(f, e, P=1.0):
-    return P * true_to_mean_anomaly(f, e) / (2 * np.pi)
+def true_anomaly_to_time(f, e):
+    return true_to_mean_anomaly(f, e) / (2 * np.pi)
 
-def elapsed_time_from_start(f, e, Tp, P=1.0):
+def elapsed_time_from_start(f, e, Tp):
     M_start = true_to_mean_anomaly(np.radians(Tp) % (2 * np.pi), e)
     M_current = true_to_mean_anomaly((np.asarray(f) + np.radians(Tp)) % (2 * np.pi), e)
     delta_M = (M_current - M_start) % (2 * np.pi)
-    return P * delta_M / (2 * np.pi)
+    return delta_M / (2 * np.pi)
 
 def end_phase(Tp, baseline, e):
     M_start = true_to_mean_anomaly(np.radians(Tp), e)
@@ -64,6 +63,8 @@ def end_phase(Tp, baseline, e):
 class OrbitCanvas(FigureCanvas):
 
     def __init__(self):
+        # we have to first establish everything that will be drawn here so it can be updated later
+        # we need to individually declare every plot or line or whatever
         self.fig = Figure(figsize=(10, 6))
         super().__init__(self.fig)
 
@@ -89,7 +90,7 @@ class OrbitCanvas(FigureCanvas):
         self.ax3d.set_axis_off()
 
         self.line3d, = self.ax3d.plot([], [], [], color="k", lw=2)
-        self.subset_line3d, = self.ax3d.plot([], [], [], color="goldenrod", lw=2)
+        self.observed_line3d, = self.ax3d.plot([], [], [], color="goldenrod", lw=2)
         self.origin = self.ax3d.scatter([0], [0], [0], color="k", s=25)
         self.pericentre3d = self.ax3d.scatter([], [], [], color="k", s=12)
         self.apocentre3d = self.ax3d.scatter([], [], [], color="k", s=12)
@@ -120,7 +121,7 @@ class OrbitCanvas(FigureCanvas):
 
         self.origin_xy = self.axxy.scatter([0], [0], color="k", s=25, zorder=0)
         self.linexy, = self.axxy.plot([], [], color="k", lw=2, zorder=1)
-        self.subset_linexy, = self.axxy.plot([], [], color="goldenrod", lw=2, zorder=1)
+        self.observed_linexy, = self.axxy.plot([], [], color="goldenrod", lw=2, zorder=1)
         self.start_xy = self.axxy.scatter([], [], color="goldenrod", s=50, marker="*", zorder=1)
         self.pericentre = self.axxy.scatter([], [], color="k", s=12, zorder=1)
         self.apocentre = self.axxy.scatter([], [], color="k", s=12, zorder=1)
@@ -129,11 +130,11 @@ class OrbitCanvas(FigureCanvas):
         # Bottom plot: components versus elapsed time
         self.linear.set_autoscale_on(False)
         self.linear.set_ylim(-2, 2)
-        self.linear.set_xlim(0, P)
+        self.linear.set_xlim(0, 1)
         self.linear.set_xlabel("Fractional period")
         self.linear.set_ylabel("Amplitude")
-        self.linear.xaxis.set_major_locator(MultipleLocator(P / 8))
-        self.linear.xaxis.set_major_formatter(FuncFormatter(lambda t, _: f"{t / P:.3g}"))
+        self.linear.xaxis.set_major_locator(MultipleLocator(1 / 8))
+        self.linear.xaxis.set_major_formatter(FuncFormatter(lambda t, _: f"{t:.3g}"))
 
         self.hline = self.linear.axhline(0, color="grey", lw=2, zorder=0)
         self.zline, = self.linear.plot([], [], color="b", lw=2, ls="--", alpha=0.7, zorder=1)
@@ -142,7 +143,7 @@ class OrbitCanvas(FigureCanvas):
         self.sumline, = self.linear.plot([], [], color="k", lw=2, ls="--", label="Projected separation", zorder=1)
 
         self.linear.legend(loc="upper left", fontsize=10, frameon=False)
-        self.vspan = self.linear.axvspan(0, P, color="lightgrey", alpha=0.5, zorder=2)
+        self.vspan = self.linear.axvspan(0, 1, color="lightgrey", alpha=0.5, zorder=2)
 
         self.update_plot(0.4, 45, 60, 30, 0, 0.5)
 
@@ -150,14 +151,13 @@ class OrbitCanvas(FigureCanvas):
         # Relative true anomaly: starts at the selected Tp position
         f = pts.copy()
         x, y, z = orbit_points(f, e=e, inc=inc, omega=omega, Omega=Omega, Tp=Tp)
-        r = np.sqrt(x**2 + y**2 + z**2)
         r_sky = np.sqrt(x**2 + y**2)
 
         # Time since the selected starting position, in chronological order
-        time = elapsed_time_from_start(f, e, Tp, P=P)
+        times = elapsed_time_from_start(f, e, Tp)
 
         # Locate the endpoint of the selected baseline
-        end_idx = int(np.searchsorted(time, baseline * P, side="right") - 1)
+        end_idx = int(np.searchsorted(times, baseline, side="right") - 1)
         end_idx = max(0, min(end_idx, N - 1))
 
         if baseline >= 1:
@@ -168,32 +168,32 @@ class OrbitCanvas(FigureCanvas):
         x_apo, y_apo, z_apo = orbit_points(np.pi, e=e, inc=inc, omega=omega, Omega=Omega)
 
         # Approximate normalised integral of projected separation over true anomaly
-        a_value = np.trapz(r_sky[:end_idx + 1], f[:end_idx + 1]) / (2 * np.pi)
+        a_value = np.trapezoid(r_sky[:end_idx], f[:end_idx]) / (2 * np.pi)
 
         # Update 3D orbit
         self.pericentre3d._offsets3d = ([x_peri], [y_peri], [z_peri])
         self.apocentre3d._offsets3d = ([x_apo], [y_apo], [z_apo])
         self.line3d.set_data(x, y)
         self.line3d.set_3d_properties(z)
-        self.subset_line3d.set_data(x[:end_idx + 1], y[:end_idx + 1])
-        self.subset_line3d.set_3d_properties(z[:end_idx + 1])
+        self.observed_line3d.set_data(x[:end_idx], y[:end_idx])
+        self.observed_line3d.set_3d_properties(z[:end_idx])
 
         # Update XY projection
         self.linexy.set_data(x, y)
-        self.subset_linexy.set_data(x[:end_idx + 1], y[:end_idx + 1])
+        self.observed_linexy.set_data(x[:end_idx], y[:end_idx])
         self.pericentre.set_offsets([[x_peri, y_peri]])
         self.apocentre.set_offsets([[x_apo, y_apo]])
         self.start_xy.set_offsets([[x[end_idx], y[end_idx]]])
         self.label.set_text(f"A={a_value:.3f}")
 
         # Update component curves against time
-        self.xline.set_data(time, x)
-        self.yline.set_data(time, y)
-        self.zline.set_data(time, z)
-        self.sumline.set_data(time, r_sky)
+        self.xline.set_data(times, x)
+        self.yline.set_data(times, y)
+        self.zline.set_data(times, z)
+        self.sumline.set_data(times, r_sky)
 
         # Shade the remaining portion of the orbital period
-        self.vspan.set_bounds(baseline * P, 0, (1 - baseline) * P, 1)
+        self.vspan.set_bounds(baseline, 0, (1 - baseline), 1)
 
         self.draw_idle()
 
@@ -228,7 +228,8 @@ class MainWindow(QWidget):
         layout.addWidget(self.canvas, stretch=4)
 
     def update(self):
-        self.canvas.update_plot(e=self.slider_value(self.e_slider), inc=self.slider_value(self.i_slider), omega=self.slider_value(self.omega_slider), Omega=self.slider_value(self.Omega_slider), Tp=360 * self.slider_value(self.Tp_slider), baseline=self.slider_value(self.baseline_slider))
+        self.canvas.update_plot(e=self.slider_value(self.e_slider), inc=self.slider_value(self.i_slider), omega=self.slider_value(self.omega_slider),
+                                Omega=self.slider_value(self.Omega_slider), Tp=360 * self.slider_value(self.Tp_slider), baseline=self.slider_value(self.baseline_slider))
 
     def make_slider(self, name, minv, maxv, step, initial):
         slider = QSlider(Qt.Orientation.Horizontal)

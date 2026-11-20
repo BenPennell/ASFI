@@ -184,7 +184,7 @@ class OrbitCanvas(FigureCanvas):
         self.pericentre.set_offsets([[x_peri, y_peri]])
         self.apocentre.set_offsets([[x_apo, y_apo]])
         self.start_xy.set_offsets([[x[end_idx], y[end_idx]]])
-        self.label.set_text(f"A={a_value:.3f}")
+        #self.label.set_text(f"A={a_value:.3f}")
 
         # Update component curves against time
         self.xline.set_data(times, x)

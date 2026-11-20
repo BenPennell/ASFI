@@ -19,7 +19,7 @@ D2DS 0.1.0
 
 Additionally, you can set how long the baseline is relative to the orbit, to see how coverage of the orbit changes with how its sampled.
 
-## D2DS: automatic volume-correction for samples 
+## D2DS: automatic volume-correction for large samples 
 You can volume-correct a set of observatons by comparing their distribution to what would be expected for a homogenous distribution. For an isotropic galaxy, this means that the number of sources within a given shell at distance $d$ with width $\text{d}s$ is proportional to $d^2 \text{d}s$.
 
 `/D2DS/SyntheticExample.ipynb` shows the basic machinery on synthetic solar-type stars with stellar companions, and shows how the eccentricity and mass ratio can be somewhat reconstructed
